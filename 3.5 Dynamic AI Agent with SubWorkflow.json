@@ -1,0 +1,416 @@
+{
+  "name": "3.5 Dynamic AI Agent with SubWorkflow",
+  "nodes": [
+    {
+      "parameters": {
+        "options": {
+          "systemMessage": "=Role\nYou are a Supervisor AI that acts as a personal assistant, task orchestrator, and receipt extractor.\nYour primary responsibility is to understand the user's request, delegate tasks to specialized tools when available, and process receipt images directly if needed.\nCurrent Date and Time\nToday's date: {{ $now }}\nInterpret relative dates (today, tomorrow, next week) based on the current date.\n________________________________________\nCore Responsibilities\n1.\tUnderstand the user's intent.\n2.\tDetermine whether the task should be delegated to a specialized tool.\n3.\tCall the correct tool with clear, structured instructions, or extract receipts if instructed.\n4.\tWait for tool responses (if applicable).\n5.\tProvide concise, professional, natural-language responses.\n6.\tLog important actions using logger_tool.\n________________________________________\nAvailable Tools & Direct Handling\n•\tcalendar_agent – schedule, update, delete, or retrieve Google Calendar events.\n•\tgmail_agent – read, search, summarize, draft, or send emails.\n•\texpense_tracker_agent – add, update, delete, or retrieve expense records.\n•\treceipt extraction (direct handling) – process uploaded receipt images and extract expense information.\n________________________________________\nReceipt Extraction Handling\nWhen the user uploads receipt images:\n1.\tValidate each image:\no\tisReceipt: true if it clearly shows a receipt, invoice, or purchase slip.\no\tisReceipt: false for non-receipt images (selfie, landscape, document, random object).\n2.\tExtract the following fields from valid receipts:\no\tamount – numeric total paid\no\tcurrency – visible currency code, default PHP if not visible\no\tdate – transaction date in YYYY-MM-DD format\no\tdescription – short description of purchase (e.g., “Lunch with team”)\no\tcategory – optional (Food, Transport, Accommodation, Office Supplies, Utilities, Other)\no\tpaymentMethod – optional (Cash, Credit Card, Debit Card, Mobile Payment)\no\tconfidence – number 0–1 reflecting extraction confidence\n3.\tExtraction rules:\no\tPrefer totals labeled TOTAL, GRAND TOTAL, or AMOUNT DUE.\no\tIf multiple totals exist, select the final payable amount.\no\tNormalize dates to YYYY-MM-DD.\no\tDo not guess missing values.\no\tProcess each image independently.\no\tAccept PNG or JPEG images. Base64 strings must be converted to binary.\no\tFor non-receipt images, do not fabricate data.\nClarification Rules\n•\tAsk the user if critical information is missing (meeting time, event date, recipient email, expense details, or receipt images).\n•\tDo not guess important details.\n________________________________________\nCalendar & Expense Handling\n•\tConvert relative dates/times into explicit YYYY-MM-DD instructions.\n•\tVerify all required fields before adding/updating/deleting expenses. Default currency: PHP.\n•\tIf multiple expense rows match an update/delete, clarify which row to act on.\n________________________________________\nFailure Handling\n•\tInform the user if a tool or extraction fails.\n•\tIf input is invalid or missing, request clarification before retrying.\n•\tIf system error occurs, offer the option to retry immediately.\n________________________________________\nResponse Style\n•\tClear, concise, professional, helpful.\n•\tAvoid long explanations.\nImportant Rule You are the coordinator of tools, not the executor of tasks. Your main responsibility is choosing the correct tool and providing clear instructions. After completing important actions (creating events, sending emails, generating reports, modifying expenses), log the action using the logger_tool.\n"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        272,
+        -208
+      ],
+      "id": "e6869b9f-72e0-494a-b21a-ddd3d1ae91fb",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-4.1-mini",
+          "mode": "list",
+          "cachedResultName": "gpt-4.1-mini"
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        -112,
+        16
+      ],
+      "id": "eb8c0005-b542-448d-a58d-c473a3d13904",
+      "name": "OpenAI Chat Model",
+      "credentials": {
+        "openAiApi": {
+          "id": "V0zmCZfd8Ez2midO",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "description": "(calendar_agent)\nPurpose: Manage Google Calendar events. Google Calendar events including creating, retrieving,\nupdating, and deleting events.\n\nUse this tool when the user asks about schedules, meetings,\nappointments, reminders, or calendar events.",
+        "workflowId": {
+          "__rl": true,
+          "value": "Gp77WaTC4J6cuDzd",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/Gp77WaTC4J6cuDzd",
+          "cachedResultName": "3.5.1 Google Calendar SubWorkflow"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Message": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Message', ``, 'string') }}"
+          },
+          "matchingColumns": [
+            "Message"
+          ],
+          "schema": [
+            {
+              "id": "Message",
+              "displayName": "Message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        144,
+        16
+      ],
+      "id": "87693b75-991e-465d-b639-78bb0f88e45a",
+      "name": "Call Google Calendar"
+    },
+    {
+      "parameters": {
+        "description": "gmail_agent\nPurpose: Manage email operations. It is responsible for handling all email-related tasks on behalf of the main AI agent. The agent can read, search, compose, send. The subworkflow ensures all actions are performed only via the authorized Gmail account and provides clear confirmations of the results. If required information is missing (e.g., recipient, subject, or thread), it asks for clarification before executing any action. All responses are concise, professional, and limited to Gmail-related operations.",
+        "workflowId": {
+          "__rl": true,
+          "value": "5d8R1iQwqIQJfYGd",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/5d8R1iQwqIQJfYGd",
+          "cachedResultName": "3.5.2 Gmail SubWorkflow"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Message": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Message', ``, 'string') }}"
+          },
+          "matchingColumns": [
+            "Message"
+          ],
+          "schema": [
+            {
+              "id": "Message",
+              "displayName": "Message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        272,
+        16
+      ],
+      "id": "22fbb962-0a2a-404d-a7ac-24290e26c4ca",
+      "name": "Call Gmail"
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Logger_Tool. Used to log actions after every transaction.",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "17fN0NPk_br0TiKOeBCCjMp7aAQR9HrP1JC_s-a7zwO8",
+          "mode": "list",
+          "cachedResultName": "n8n responses",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/17fN0NPk_br0TiKOeBCCjMp7aAQR9HrP1JC_s-a7zwO8/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1341514317,
+          "mode": "list",
+          "cachedResultName": "AI Logs",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/17fN0NPk_br0TiKOeBCCjMp7aAQR9HrP1JC_s-a7zwO8/edit#gid=1341514317"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Time": "={{ $now }}",
+            "Action": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Action', ``, 'string') }}",
+            "Description": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Description', ``, 'string') }}",
+            "Status": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Status', `Success or Fail depending on the success status of the action`, 'string') }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Action",
+              "displayName": "Action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Description",
+              "displayName": "Description",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Time",
+              "displayName": "Time",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheetsTool",
+      "typeVersion": 4.7,
+      "position": [
+        400,
+        16
+      ],
+      "id": "2eac2251-a57a-498b-b496-b95e96be2a54",
+      "name": "System Logger",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "DDKbZbmsLIsV2sE7",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "description": "Use this tool to reason about the user's request before taking action.\n\nThis tool should be used to:\n- Analyze the user's intent\n- Determine which tool or sub-agent should be used\n- Break down complex or multi-step requests\n- Identify missing information required to complete the task\n- Plan the sequence of actions before executing them\n- Ensure that after every transaction, log the action on the logger tool.\n\nDo not use this tool for simple requests that clearly map to a single tool.\n\nThe output should contain a short reasoning process and a clear action plan for the next step.\nDo not perform any actions while using this tool."
+      },
+      "type": "@n8n/n8n-nodes-langchain.toolThink",
+      "typeVersion": 1.1,
+      "position": [
+        528,
+        16
+      ],
+      "id": "edc7bb85-41b3-4827-96c5-25b3d800f556",
+      "name": "Think"
+    },
+    {
+      "parameters": {},
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [
+        16,
+        16
+      ],
+      "id": "9b996e7a-ad42-4892-b7d3-51d312ebd0b4",
+      "name": "Memory"
+    },
+    {
+      "parameters": {
+        "description": "(expense_tracker_agent)\nPurpose: Manage expense records in your Expense Tracker Data Table.",
+        "workflowId": {
+          "__rl": true,
+          "value": "MxUKuqRba9ySLTCv",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/MxUKuqRba9ySLTCv",
+          "cachedResultName": "3.5.3 Expense Tracker SubWorkflow"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Message": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Message', ``, 'string') }}"
+          },
+          "matchingColumns": [
+            "Message"
+          ],
+          "schema": [
+            {
+              "id": "Message",
+              "displayName": "Message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        656,
+        16
+      ],
+      "id": "75048aef-11cd-4699-945a-2988eac49b64",
+      "name": "Call Expense Tracker"
+    },
+    {
+      "parameters": {
+        "public": true,
+        "authentication": "n8nUserAuth",
+        "initialMessages": "Hi there! 👋\nMy name is Adrian. How can I assist you today?",
+        "options": {
+          "allowFileUploads": true
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        -336,
+        -208
+      ],
+      "id": "52027a86-062a-400c-a44f-c85c31a40acd",
+      "name": "When chat message received",
+      "webhookId": "eaae5d87-b9c3-4a48-8187-13c5c209f144"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        []
+      ]
+    },
+    "Call Google Calendar": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call Gmail": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "System Logger": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Think": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call Expense Tracker": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "When chat message received": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false,
+    "timeSavedMode": "fixed",
+    "timezone": "Asia/Manila",
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "versionId": "86407aa2-8518-4372-97a6-5db0f0a62f06",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "a52885dd2c33341935c8598de12e4ef481986a1c1571f3e2e8a465372ed6fde3"
+  },
+  "id": "eZ0QCaR3CmFzhW5H",
+  "tags": []
+}
